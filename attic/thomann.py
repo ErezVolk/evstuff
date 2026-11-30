@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run --script
 """Check some prices."""
 import argparse
+import dataclasses as dcl
 import difflib
 import json
 import re
@@ -20,6 +21,13 @@ POST_MARKER = ',"filterSettings":'
 
 class _SameDifferenceError(Exception):
     ...
+
+
+@dcl.dataclass
+class _Product:
+    manufacturer: str
+    model: str
+    price: int
 
 
 def _get_browser_headers() -> dict[str, str]:
@@ -58,9 +66,7 @@ def main() -> None:
     html_path = args.basename.with_suffix(".html")
     report_path = args.basename.with_suffix(".report")
 
-    if args.force:
-        should_get = True
-    else:
+    if not (should_get := args.force):
         try:
             prev_time = html_path.stat().st_mtime
             should_get = curr_time >= prev_time + (4 * HOUR)
@@ -93,15 +99,19 @@ def main() -> None:
     with html_path.with_suffix(".json").open("w") as fobj:
         json.dump(articles, fobj, ensure_ascii=False, indent=2)
 
-    curr_lines = [
-        (
-            f"{a["manufacturer"]:<20} "
-            f"{a["model"]:<40}"
-            f"€ {int(float(a["price"]["primary"]["rawPrice"]))}"
-            f"\n"
+    prods = [
+        _Product(
+            manufacturer=a["manufacturer"],
+            model=a["model"],
+            price=int(float(a["price"]["primary"]["rawPrice"])),
         )
         for a in articles
         if a["availability"]["isAvailable"]
+    ]
+    prods.sort(key=lambda p: (-p.price, p.manufacturer, p.model))
+
+    curr_lines = [
+        f"{p.manufacturer:<20} {p.model:<40} €{p.price}\n" for p in prods
     ]
     curr_report = "".join(curr_lines)
     try:
