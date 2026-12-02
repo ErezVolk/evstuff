@@ -64,7 +64,7 @@ def main() -> None:
     curr_time = time.time()
     url_path = args.basename.with_suffix(".url")
     html_path = args.basename.with_suffix(".html")
-    report_path = args.basename.with_suffix(".report")
+    report_path = args.basename.with_suffix(".report.txt")
 
     if not (should_get := args.force):
         try:
@@ -126,10 +126,11 @@ def main() -> None:
             re.sub(r"^(\S)", r"[r]\1[/r]", line)
             for line in delta
         )
+        report = re.sub(r"(.*)(B-Stock)(.*)", r"[b]\1[r]\2[/r]\3[/b]", report)
     except (FileNotFoundError, _SameDifferenceError):
-        report = curr_report + "[i]NO NEWS[/i]"
-    console.print(re.sub(r"(.*)(B-Stock)(.*)", r"[b]\1[r]\2[/r]\3[/b]", report))
-    report_path.write_text(curr_report)
+        report_path.write_text(curr_report)
+        report = f"[i]NO NEWS IN {report_path}[/i]"
+    console.print(report)
 
 
 if __name__ == "__main__":
