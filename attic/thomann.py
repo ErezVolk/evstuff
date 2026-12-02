@@ -122,7 +122,10 @@ def main() -> None:
         prev_lines = prev_report.splitlines(keepends=True)
         differ = difflib.Differ(charjunk=difflib.IS_CHARACTER_JUNK)
         delta = differ.compare(prev_lines, curr_lines)
-        report = "".join(delta)
+        report = "".join(
+            re.sub(r"^(\S)", r"[r]\1[/r]", line)
+            for line in delta
+        )
     except (FileNotFoundError, _SameDifferenceError):
         report = curr_report + "[i]NO NEWS[/i]"
     console.print(re.sub(r"(.*)(B-Stock)(.*)", r"[b]\1[r]\2[/r]\3[/b]", report))
