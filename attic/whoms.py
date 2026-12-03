@@ -273,9 +273,12 @@ class Whoms:
         if self.args.all:
             albums["heard"] = False
         elif self.args.again:
+            heard = albums.When.notna()
             curr = albums.When.astype("string").str[:10]
             prev = albums.Wprev.astype("string").str[:10]
-            albums["heard"] = (curr != prev) & ~self.substr_map(albums.How, "unlisten")
+            again = heard & (curr == prev)
+            again &= ~self.substr_map(albums.How, "unlisten")
+            albums["heard"] = ~again
         else:
             albums["heard"] = albums.When.notna()
         albums["Whom"] = albums.Whom.fillna("").replace(
