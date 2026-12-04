@@ -118,19 +118,34 @@ def main() -> None:
         prev_report = report_path.read_text()
         if prev_report == curr_report:
             raise _SameDifferenceError
+        report_path.write_text(curr_report)
 
         prev_lines = prev_report.splitlines(keepends=True)
         differ = difflib.Differ(charjunk=difflib.IS_CHARACTER_JUNK)
         delta = differ.compare(prev_lines, curr_lines)
         report = "".join(
-            re.sub(r"^(\S)", r"[r]\1[/r]", line)
+            _pretty_diff(line)
             for line in delta
         )
         report = re.sub(r"(.*)(B-Stock)(.*)", r"[b]\1[r]\2[/r]\3[/b]", report)
     except (FileNotFoundError, _SameDifferenceError):
-        report_path.write_text(curr_report)
         report = f"[i]NO NEWS IN {report_path}[/i]"
     console.print(report)
+
+
+def _pretty_diff(line: str) -> str:
+    if not line:
+        return line
+
+    match line[0]:
+        case " ":
+            return line
+        case "+":
+            return f"[green]{line}[/green]"
+        case "-":
+            return f"[red]{line}[/red]"
+        case _:
+            return f"[blue]{line}[/blue]"
 
 
 if __name__ == "__main__":
