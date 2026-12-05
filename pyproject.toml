@@ -6,7 +6,6 @@ dependencies = [
   "audioop-lts",
   "ipython",
   "lxml",
-  "lxml-stubs",
   "numpy",
   "odfpy",
   "pandas",
@@ -19,8 +18,14 @@ dependencies = [
   "seaborn",
   "scipy",
   "traitlets",
-  "types-lxml",
   "unidecode",
+]
+
+[dependency-groups]
+dev = [
+  "lxml-stubs",
+  "types-lxml",
+  "types-requests",
 ]
 
 [tool.pylint.MASTER]
