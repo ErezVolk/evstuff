@@ -52,7 +52,20 @@ def _parse_cli() -> argparse.Namespace:
     parser.add_argument("-b", "--basename", type=Path, default=THIS)
     parser.add_argument("-f", "--force", action="store_true")
     parser.add_argument("-H", "--no-headers", action="store_true")
+    parser.add_argument("-v", "--verbose", action="store_true")
     return parser.parse_args()
+
+
+def _should_get(args: argparse.Namespace, local: Path) -> bool:
+    if args.force:
+        return True
+
+    curr_time = time.time()
+    try:
+        prev_time = local.stat().st_mtime
+        return curr_time >= prev_time + (4 * HOUR)
+    except FileNotFoundError:
+        return True
 
 
 def main() -> None:
@@ -61,19 +74,11 @@ def main() -> None:
 
     console = rich.console.Console()
 
-    curr_time = time.time()
     url_path = args.basename.with_suffix(".url")
     html_path = args.basename.with_suffix(".html")
     report_path = args.basename.with_suffix(".report.txt")
 
-    if not (should_get := args.force):
-        try:
-            prev_time = html_path.stat().st_mtime
-            should_get = curr_time >= prev_time + (4 * HOUR)
-        except FileNotFoundError:
-            should_get = True
-
-    if not should_get:
+    if not _should_get(args, html_path):
         html = html_path.read_text()
     else:
         console.print("Writing", html_path)
@@ -95,7 +100,8 @@ def main() -> None:
         console.print("This is not what I expected")
         return
 
-    articles = json.loads(html[pre_index + len(PRE_MARKER):post_index])["articles"]
+    data = json.loads(html[pre_index + len(PRE_MARKER):post_index])
+    articles = data["articles"]
     with html_path.with_suffix(".json").open("w") as fobj:
         json.dump(articles, fobj, ensure_ascii=False, indent=2)
 
@@ -130,6 +136,8 @@ def main() -> None:
         report = re.sub(r"(.*)(B-Stock)(.*)", r"[b]\1[r]\2[/r]\3[/b]", report)
     except (FileNotFoundError, _SameDifferenceError):
         report = f"[i]NO NEWS IN {report_path}[/i]"
+        if args.verbose:
+            report = f"{curr_report}\n{report}"
     console.print(report)
 
 
