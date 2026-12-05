@@ -207,7 +207,10 @@ class BingWallpaper:
 
 
 if __name__ == "__main__":
-    BingWallpaper().run()
+    try:
+        BingWallpaper().run()
+    except OSError as exc:
+        print("ERROR:", exc)
 
 # /// script
 # dependencies = ["lxml", "requests"]
