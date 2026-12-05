@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import requests
+from fake_useragent import UserAgent  # ty: ignore[import-not-found]
 from lxml import etree
 
 
@@ -25,6 +26,7 @@ class BingWallpaper:
 
         self.directory = Path.home() / "Pictures" / "bing-wallpapers"
         self.directory.mkdir(exist_ok=True)
+        self.connect()
         self.scan_existing()
         self.download_archive()
         for country_code in self.args.countries or self.COUNTRIES:
@@ -77,6 +79,22 @@ class BingWallpaper:
         if not self.args.allow_ipv6:
             requests.packages.urllib3.util.connection.HAS_IPV6 = False  # ty: ignore[missing-attribute]
 
+    def connect(self) -> None:
+        """Create the requests session."""
+        self.session = requests.Session()
+        self.session.headers.update({
+            "User-Agent": UserAgent().random,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Accept-Encoding": "gzip, deflate, br",
+            "Connection": "keep-alive",
+            "Upgrade-Insecure-Requests": "1",
+            "Sec-Fetch-Dest": "document",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "none",
+            "Cache-Control": "max-age=0",
+        })
+
     def scan_existing(self) -> None:
         """Find out what files we already have."""
         self.stem_to_state = {}
@@ -90,7 +108,7 @@ class BingWallpaper:
         if not self.args.archive:
             return
         self.debug("Getting archive list")
-        reply = requests.get(
+        reply = self.session.get(
             f"{self.BASE}HPImageArchive.aspx?format=js&n={self.args.archive}",
             timeout=self.args.timeout,
         )
@@ -107,7 +125,7 @@ class BingWallpaper:
     def download(self, country_code: str) -> None:
         """Download today's image from a specific country code."""
         url = f"{self.BASE}?cc={country_code}"
-        page_r = requests.get(url, timeout=self.args.timeout)
+        page_r = self.session.get(url, timeout=self.args.timeout)
         if not page_r or not page_r.text:
             return
 
@@ -191,7 +209,7 @@ class BingWallpaper:
 
         self.write(f"Downloading {remote_name} as {fname}")
 
-        file_r = requests.get(url, timeout=self.args.timeout)
+        file_r = self.session.get(url, timeout=self.args.timeout)
         (self.directory / fname).write_bytes(file_r.content)
         self.stem_to_state[stem] = source
 
@@ -213,6 +231,6 @@ if __name__ == "__main__":
         print("ERROR:", exc)
 
 # /// script
-# dependencies = ["lxml", "requests"]
+# dependencies = ["lxml", "requests", "fake_useragent"]
 # ///
 # vim: set ft=python:
