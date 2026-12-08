@@ -278,6 +278,7 @@ class Whoms:
             prev = albums.Wprev.astype("string").str[:10]
             again = heard & (curr == prev)
             again &= ~self.substr_map(albums.How, "unlisten")
+            again |= ~self.substr_map(albums.How, "relisten")
             albums["heard"] = ~again
         else:
             albums["heard"] = albums.When.notna()
@@ -431,6 +432,9 @@ class Whoms:
 
     def choose_heard(self, albums: pd.DataFrame) -> None:
         """Choose things to relisten to."""
+        if self.args.again:
+            return
+
         relisten = albums[self.substr_map(albums.How, "relisten")]
         if self.args.relisten_all or (n_relisten := len(relisten)) <= 1:
             relisten = albums[~albums.heard]
