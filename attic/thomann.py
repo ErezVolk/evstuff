@@ -46,6 +46,7 @@ class Thomann:
         self.url_path = self.args.basename.with_suffix(".url")
         self.html_path = self.args.basename.with_suffix(".html")
         self.report_path = self.args.basename.with_suffix(".report.txt")
+        self.prev_path = self.args.basename.with_suffix(".prev.txt")
 
         if not self._should_get():
             html = self.html_path.read_text()
@@ -90,6 +91,7 @@ class Thomann:
             prev_report = self.report_path.read_text()
             if prev_report == curr_report:
                 raise _SameDifferenceError
+            self.report_path.copy(self.prev_path, preserve_metadata=True)
             self.report_path.write_text(curr_report)
 
             prev_lines = prev_report.splitlines(keepends=True)
