@@ -8,11 +8,11 @@ from datetime import time
 from functools import partial
 from pathlib import Path
 
-import matplotlib.pyplot as plt  # ty: ignore[unresolved-import]
+import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
-import pandas as pd  # ty: ignore[unresolved-import]
-import seaborn as sns  # ty: ignore[unresolved-import]
+import pandas as pd
+import seaborn as sns
 
 EPOCH_DATETIME = datetime(1899, 12, 31, 0, 0, 0, tzinfo=UTC)  # Stupid Excel
 ROOT = Path.home() / "translation"
@@ -194,6 +194,6 @@ if __name__ == "__main__":
     main()
 
 # /// script
-# dependencies = ["pandas", "numpy", "xlrd", "seaborn", "ipython"]
+# dependencies = ["pandas", "numpy", "xlrd", "seaborn", "ipython", "odfpy"]
 # ///
 # vim: set ft=python:
