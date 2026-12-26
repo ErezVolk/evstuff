@@ -2,8 +2,8 @@
 """Shuffle paragraphs in a Word document."""
 import argparse
 import pickle
-import random
 import re
+import typing as t
 from collections import defaultdict
 from pathlib import Path
 
@@ -79,6 +79,13 @@ class DocxShuffle(DocxWorker):
             action="store_true",
             help="do NOT strip baloons",
         )
+        parser.add_argument(
+            "-W",
+            "--whitelist",
+            metavar="STYLE",
+            nargs="+",
+            help="Only include paragraphs in one of these STYLEs",
+        )
         group = parser.add_mutually_exclusive_group()
         group.add_argument(
             "--destyle",
@@ -133,7 +140,10 @@ class DocxShuffle(DocxWorker):
         self.body = self.must_find(self.doc, "./w:body")
         self.parse_text()
 
-        new_pnodes = [random.choice(pnodes) for pnodes in self.l2ps.values()]
+        new_pnodes = [
+            pnodes[self.rng.integers(len(pnodes))]
+            for pnodes in self.l2ps.values()
+        ]
         self.rng.shuffle(new_pnodes)
         self.reorder(new_pnodes)
         self.write_as("shuffled")
@@ -193,7 +203,7 @@ class DocxShuffle(DocxWorker):
     def parse_text(self) -> None:
         """Read and normalize the contexts of the .docx file."""
         num_pnodes = 0
-        pnodes = list(self.xpath(self.body, "./w:p"))
+        pnodes = list(self.get_raw_pnodes())
         self.meat_pnodes = []
 
         self.color_background()
@@ -225,6 +235,20 @@ class DocxShuffle(DocxWorker):
             num_pnodes += 1
 
         print(f"Number of unique lines: {len(self.l2ps)} of {num_pnodes}")
+
+    def get_raw_pnodes(self) -> t.Generator[etree._Element]:
+        """Get all paragraph nodes up for shuffling."""
+        if not self.args.whitelist:
+            yield from self.xpath(self.body, "./w:p")
+
+        sname_expr = " or ".join(f"@w:val='{name}'" for name in self.args.whitelist)
+        snode_expr = f"//w:style[w:name[{sname_expr}]]"
+        sid_expr = " or ".join(
+            f"@w:val='{snode.attrib.get(self.wtag("styleId"))}'"
+            for snode in self.xpath(self.styles, snode_expr)
+        )
+        pnode_expr = f"./w:p[w:pPr/w:pStyle[{sid_expr}]]"
+        yield from self.xpath(self.body, pnode_expr)
 
     def color_background(self) -> None:
         """Change paper color in the shuffled files."""
