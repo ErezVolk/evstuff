@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run --script
 """Shuffle paragraphs in a Word document."""
 import argparse
+import dataclasses as dcl
 import pickle
 import re
 import typing as t
@@ -14,6 +15,16 @@ from docx_worker import DocxWorker
 from evutils import write_runner
 
 
+@dcl.dataclass
+class Paragraph:
+    """A paragraph."""
+
+    index: int
+    text: str
+    meat: str
+    pnode: etree._Element
+
+
 class DocxShuffle(DocxWorker):
     """Shuffle paragraphs in a Word document."""
 
@@ -21,8 +32,9 @@ class DocxShuffle(DocxWorker):
     args: argparse.Namespace
     body: etree._Element
     rng: np.random.Generator
-    l2ps: dict[str, list[etree._Element]]
-    meat_pnodes: list[etree._Element]
+    meaty: list[Paragraph]
+    unique: list[Paragraph]
+
     seed_path: Path
 
     def parse_args(self) -> None:
@@ -140,46 +152,24 @@ class DocxShuffle(DocxWorker):
         self.body = self.must_find(self.doc, "./w:body")
         self.parse_text()
 
-        new_pnodes = [
-            pnodes[self.rng.integers(len(pnodes))]
-            for pnodes in self.l2ps.values()
-        ]
-        self.rng.shuffle(new_pnodes)
-        self.reorder(new_pnodes)
-        self.write_as("shuffled")
+        shuffled = list(self.unique)
+        self.rng.shuffle(shuffled)
+        self.write_order(shuffled, "shuffled")
 
         self.make_rerunner()
 
-        self.reorder(
-            [
-                pnode
-                for _, pnodes in sorted(self.l2ps.items())
-                for pnode in pnodes
-            ],
+        self.write_order(
+            sorted(self.unique, key=lambda p: p.meat),
+            "sorted",
         )
-        self.write_as("sorted")
-
-        self.reorder(
-            [
-                pnode
-                for _, pnodes in sorted(
-                    self.l2ps.items(),
-                    key=lambda item: "".join(reversed(item[0])),
-                )
-                for pnode in pnodes
-            ],
+        self.write_order(
+            sorted(self.unique, key=lambda p: "".join(reversed(p.meat))),
+            "detros",
         )
-        self.write_as("detros")
-
-        self.reorder(
-            [
-                pnodes[0]
-                for _, pnodes in sorted(
-                    self.l2ps.items(), key=lambda i: len(i[0]),
-                )
-            ],
+        self.write_order(
+            sorted(self.unique, key=lambda p: len(p.meat)),
+            "growing",
         )
-        self.write_as("growing")
 
         if not self.args.model:
             return
@@ -191,20 +181,20 @@ class DocxShuffle(DocxWorker):
                 if line and not line.startswith("#"):
                     line = re.sub(r"\w", r"", line.lower())
                     model_lines.append(line)
-        if (n_model := len(model_lines)) != (n_meat := len(self.meat_pnodes)):
+        if (n_model := len(model_lines)) != (n_meat := len(self.meaty)):
             print(f"Cannot use model (n={n_model}) to sort text (n={n_meat})")
             return
 
-        self.reorder([
-            self.meat_pnodes[idx] for idx in np.argsort(model_lines)
-        ])
-        self.write_as("msort")
+        self.write_order(
+            [self.meaty[idx] for idx in np.argsort(model_lines)],
+            "msort",
+        )
 
     def parse_text(self) -> None:
         """Read and normalize the contexts of the .docx file."""
-        num_pnodes = 0
         pnodes = list(self.get_raw_pnodes())
-        self.meat_pnodes = []
+        self.meaty = []
+        meat_paras: dict[str, list[Paragraph]] = defaultdict(list)
 
         self.color_background()
         if self.args.destyle:
@@ -212,7 +202,6 @@ class DocxShuffle(DocxWorker):
         elif self.args.restyle:
             self.restyle()
 
-        self.l2ps = defaultdict(list)
         for pnode in pnodes:
             text = "".join(
                 tnode.text
@@ -230,11 +219,22 @@ class DocxShuffle(DocxWorker):
             meat = re.sub(r"[^א-תa-zA-Z]", "", text)
             if not meat:
                 continue
-            self.l2ps[meat].append(pnode)
-            self.meat_pnodes.append(pnode)
-            num_pnodes += 1
 
-        print(f"Number of unique lines: {len(self.l2ps)} of {num_pnodes}")
+            paragraph = Paragraph(
+                index=len(self.meaty) + 1,
+                text=text,
+                meat=meat,
+                pnode=pnode,
+            )
+            self.meaty.append(paragraph)
+            meat_paras[meat].append(paragraph)
+
+        self.unique = [
+            paras[self.rng.integers(len(paras))]
+            for paras in meat_paras.values()
+        ]
+
+        print(f"Number of unique lines: {len(self.unique)} of {len(self.meaty)}")
 
     def get_raw_pnodes(self) -> t.Generator[etree._Element]:
         """Get all paragraph nodes up for shuffling."""
@@ -310,17 +310,25 @@ class DocxShuffle(DocxWorker):
         with self.seed_path.open("wb") as fobj:
             pickle.dump(self.rng, fobj)
 
-    def reorder(self, pnodes: list[etree._Element]) -> None:
-        """Replace paragraphs with new order."""
+    def write_order(self, order: list[Paragraph], infix: str) -> None:
+        """Replace paragraphs with new order, write a file."""
         for pnode in list(self.xpath(self.body, "./w:p")):
             self.body.remove(pnode)
-        self.body.extend(pnodes)
+        self.body.extend(p.pnode for p in order)
 
-    def write_as(self, suffix: str) -> None:
-        """Write a version of the file."""
-        path = self.args.input.with_stem(f"{self.args.stem}-{suffix}")
-        print(f"Writing {path}")
-        self.write(path)
+        doc_path = self.args.input.with_stem(f"{self.args.stem}-{infix}")
+        map_path = doc_path.with_suffix(".sortmap")
+        txt_path = doc_path.with_suffix(".sorttxt")
+        print(f"Writing {doc_path.name} / {map_path.suffix} / {txt_path.suffix}")
+        self.write(doc_path)
+        map_path.write_text("\n".join(
+            str(p.index)
+            for p in order
+        ))
+        txt_path.write_text("\n".join(
+            p.text
+            for p in order
+        ))
 
     def make_rerunner(self) -> None:
         """Create rerunner script."""
